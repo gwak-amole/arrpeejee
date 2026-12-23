@@ -30,14 +30,13 @@ func _generate_new_dialogue(skill: String, probability_next_right: float) -> voi
 	disable_buttons()
 	var http_request = HTTPRequest.new()
 	add_child(http_request)
-	print("Http part recognizes that the skill being tested is " + skill)
 	http_request.request_completed.connect(self._http_request_completed)
 	var data_to_send = {"model": "qwen3:4b-instruct",
 						"prompt": str("You are an English tutor. This is the skill you must test: " + skill + ". Based off of this Bayesian probability of the student getting the next question correct:" + str(PlayerStats.stats[skill]) + " generate an English question that tests a skill from that list, and its difficulty should correspond to this Bayesian likelihood. The higher the likelihood the more difficult the question should be, and vice versa. Make sure the question gets meaningfully easier if it's lower, like under 30%. And determine an appropriate answer for it. It must be a straight question, no doing A/B/C/D style multiple choice, and both the question and answer must be brief."),
 						"format":{"type": "object", "properties": {"question": {"type": "string"}, "answer": {"type":"string"}, "skill_tested":{"type":"string"}}, "required":["question","answer", "skill_tested"]},
 						"think": false, 
 						"stream": false,  
-						"options": {"num_predict": 50, "num_ctx": 1024}, 
+						"options": {"num_predict": 100, "num_ctx": 1024}, 
 						"keep_alive": "10m"}
 	var body = JSON.stringify(data_to_send)
 	var response = http_request.request(url, header, HTTPClient.METHOD_POST, body)
@@ -45,9 +44,6 @@ func _generate_new_dialogue(skill: String, probability_next_right: float) -> voi
 		push_error("An error occurred in HTTP request")
 
 func _http_request_completed(result, response_code, headers, body):
-	print("hello")
-	print(result)
-	print(response_code)
 	var json = JSON.new()
 	json.parse(body.get_string_from_utf8())
 	var response = json.get_data()
@@ -55,6 +51,7 @@ func _http_request_completed(result, response_code, headers, body):
 	
 	# semantic validation to make sure it returned a proper object
 	if !(response["response"].contains("}")):
+		print("not a full object")
 		new_skill_testing()
 		return
 	
@@ -73,14 +70,38 @@ func _http_request_completed(result, response_code, headers, body):
 			generated_skill_valid = true
 	
 	if !generated_skill_valid:
+		print("no skill valid header")
 		new_skill_testing()
 		return
 		
 	# semantic validation, if answer is the same as the question
 	if response_data["answer"] == response_data["question"]:
+		print("answer is the question")
 		new_skill_testing()
 		return
 	
+	generate_incorrect_questions()
+	
+	draw_generated_qna()
+		
+func generate_incorrect_questions() -> void:
+	var http_request = HTTPRequest.new()
+	add_child(http_request)
+	http_request.request_completed.connect(self._http_second_request_completed)
+	var data_to_send = {
+		"model": "qwen3:4b-instruct",
+		"prompt": str("You are a tutor making comprehension tests for English learning students. The question given is: " + response_data["question"] + " and the corresponding answer is " + response_data["answer"] + ". Generate 3 other answers that are related to " + skill + " but are NOT identical and not the same as the correct answer given."),
+		"format":{"type": "object", "properties": {"answers": {"type": "array", "items": {"type":"string"}}}, "required":"answers"},
+		"think": false, 
+		"stream": false,  
+		"options": {"num_predict": 100, "num_ctx": 1024}, 
+		"keep_alive": "10m"
+	}
+	var body = JSON.stringify(data_to_send)
+	http_request.request(url, [], HTTPClient.METHOD_POST, body)
+
+
+func draw_generated_qna() -> void:
 	# change the label to be new question
 	label.text = str(response_data["question"])
 	
@@ -89,18 +110,34 @@ func _http_request_completed(result, response_code, headers, body):
 	for button in ButtonContainer.get_children():
 		if button.name.contains(str(correct)):
 			button.text = str(response_data["answer"])
-	
-	# to see how long it takes
-	print("Total: ", response["total_duration"] / 1e9, " seconds")
-	print("Loading: ", response["load_duration"] / 1e9, " seconds")
-	print("Generation: ", response["eval_duration"] / 1e9, " seconds")
-	print("Tokens generated: ", response["eval_count"])
-	
+
 	# print player stats
 	print(PlayerStats.stats)
 	
+
+func draw_incorrect_buttons(data: Dictionary):
+	print("drawing incorrect buttons")
+	print(data["answers"])
+	var i = 0;
+	for button in ButtonContainer.get_children():
+		if !(button.name.contains(str(correct))):
+			button.text = data["answers"][i]
+			i += 1
 	# enable buttons again
 	enable_buttons()
+
+func _http_second_request_completed(result, response_code, headers, body):
+	var json = JSON.new()
+	json.parse(body.get_string_from_utf8())
+	var response = json.get_data()
+	
+	if !(response["response"].contains("}")):
+		new_skill_testing()
+		return
+		
+	var incorrect_response_data = JSON.parse_string(response["response"])
+	
+	draw_incorrect_buttons(incorrect_response_data)
 
 func _on_button_1_pressed() -> void:
 	if correct == 1:
