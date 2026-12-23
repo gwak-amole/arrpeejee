@@ -14,7 +14,7 @@ var header = ["Content-Type: application/json"]
 
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
-	pass
+	knowledge = init
 	
 # Called every frame. 'delta' is the elapsed time since the previous frame.
 func _process(delta: float) -> void:
@@ -25,7 +25,7 @@ func _generate_new_dialogue(probability_next_right: float) -> void:
 	var http_request = HTTPRequest.new()
 	add_child(http_request)
 	http_request.request_completed.connect(self._http_request_completed)
-	var data_to_send = {"model": "qwen3:4b", "prompt": str("Repeat to me back this following number" + str(probability_next_right) + ". in one line. /no_think"), "stream": false}
+	var data_to_send = {"model": "qwen3:4b-instruct", "prompt": str("You are an English tutor. Based off of this Bayesian probability of the student getting the next question correct:" + str(probability_next_right) + " generate an English sentence with vocabulary that corresponds to this likelihood. The higher the likelihood the more advanced the vocabulary should be, and vice versa. Make sure the line's vocabulary gets meaningfully easier if it's lower, like under 30%. Just one line for this question"), "think": false, "stream": false,  "options": {"num_predict": 100, "num_ctx": 2048}, "keep_alive": "10m"}
 	var body = JSON.stringify(data_to_send)
 	var response = http_request.request(url, header, HTTPClient.METHOD_POST, body)
 	if response != OK:
@@ -40,6 +40,10 @@ func _http_request_completed(result, response_code, headers, body):
 	var response = json.get_data()
 	print(response["response"])
 	label.text = str(response["response"])
+	print("Total: ", response["total_duration"] / 1e9, " seconds")
+	print("Loading: ", response["load_duration"] / 1e9, " seconds")
+	print("Generation: ", response["eval_duration"] / 1e9, " seconds")
+	print("Tokens generated: ", response["eval_count"])
 
 func _on_button_1_pressed() -> void:
 	if correct == 1:
