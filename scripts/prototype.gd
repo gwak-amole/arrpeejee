@@ -27,16 +27,17 @@ func _process(delta: float) -> void:
 	pass
 	
 func _generate_new_dialogue(skill: String, probability_next_right: float) -> void:
+	disable_buttons()
 	var http_request = HTTPRequest.new()
 	add_child(http_request)
 	print("Http part recognizes that the skill being tested is " + skill)
 	http_request.request_completed.connect(self._http_request_completed)
 	var data_to_send = {"model": "qwen3:4b-instruct",
-						"prompt": str("You are an English tutor. This is the skill you must test: " + skill + ". Based off of this Bayesian probability of the student getting the next question correct:" + str(PlayerStats.stats[skill]) + " generate an English question that tests a skill from that list, and its difficulty should correspond to this Bayesian likelihood. The higher the likelihood the more difficult the question should be, and vice versa. Make sure the question gets meaningfully easier if it's lower, like under 30%. Just one line for this question. And right next to it write an appropriate answer."),
+						"prompt": str("You are an English tutor. This is the skill you must test: " + skill + ". Based off of this Bayesian probability of the student getting the next question correct:" + str(PlayerStats.stats[skill]) + " generate an English question that tests a skill from that list, and its difficulty should correspond to this Bayesian likelihood. The higher the likelihood the more difficult the question should be, and vice versa. Make sure the question gets meaningfully easier if it's lower, like under 30%. And determine an appropriate answer for it. It must be a straight question, no doing A/B/C/D style multiple choice, and both the question and answer must be brief."),
 						"format":{"type": "object", "properties": {"question": {"type": "string"}, "answer": {"type":"string"}, "skill_tested":{"type":"string"}}, "required":["question","answer", "skill_tested"]},
 						"think": false, 
 						"stream": false,  
-						"options": {"num_predict": 100, "num_ctx": 2048}, 
+						"options": {"num_predict": 50, "num_ctx": 1024}, 
 						"keep_alive": "10m"}
 	var body = JSON.stringify(data_to_send)
 	var response = http_request.request(url, header, HTTPClient.METHOD_POST, body)
@@ -52,15 +53,32 @@ func _http_request_completed(result, response_code, headers, body):
 	var response = json.get_data()
 	print(response["response"])
 	
+	# semantic validation to make sure it returned a proper object
+	if !(response["response"].contains("}")):
+		new_skill_testing()
+		return
+	
 	# making ai generated json a readable object
 	response_data = JSON.parse_string(response["response"])
+	
+	# semantic validation of having skill_tested
+	if !("skill_tested" in response_data):
+		new_skill_testing()
+		return
 	
 	# semantic validation of skill_tested property
 	var generated_skill_valid = false
 	for i in PlayerStats.stats_list:
 		if i == response_data["skill_tested"]:
 			generated_skill_valid = true
+	
 	if !generated_skill_valid:
+		new_skill_testing()
+		return
+		
+	# semantic validation, if answer is the same as the question
+	if response_data["answer"] == response_data["question"]:
+		new_skill_testing()
 		return
 	
 	# change the label to be new question
@@ -80,6 +98,9 @@ func _http_request_completed(result, response_code, headers, body):
 	
 	# print player stats
 	print(PlayerStats.stats)
+	
+	# enable buttons again
+	enable_buttons()
 
 func _on_button_1_pressed() -> void:
 	if correct == 1:
@@ -132,9 +153,11 @@ func new_skill_testing() -> void:
 	_generate_new_dialogue(skill, PlayerStats.stats[skill])
 
 func disable_buttons(): 
+	print("disabling buttons")
 	for button in ButtonContainer.get_children():
-		button.PROCESS_MODE_DISABLED
+		button.process_mode = PROCESS_MODE_DISABLED
 
 func enable_buttons():
+	print("enabling buttons")
 	for button in ButtonContainer.get_children():
-		button.PROCESS_MODE_PAUSABLE
+		button.process_mode = PROCESS_MODE_PAUSABLE
