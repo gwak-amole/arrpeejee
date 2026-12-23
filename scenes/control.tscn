@@ -13,8 +13,6 @@ localize_numeral_system = false
 script = ExtResource("1_5p55f")
 label = NodePath("VBoxContainer/Label")
 
-[node name="HTTPRequest" type="HTTPRequest" parent="." unique_id=622081170]
-
 [node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=870166887]
 layout_mode = 1
 anchors_preset = 12
