@@ -90,8 +90,8 @@ func generate_incorrect_questions() -> void:
 	http_request.request_completed.connect(self._http_second_request_completed)
 	var data_to_send = {
 		"model": "qwen3:4b-instruct",
-		"prompt": str("You are a tutor making comprehension tests for English learning students. The question given is: " + response_data["question"] + " and the corresponding answer is " + response_data["answer"] + ". Generate 3 other answers that are related to " + skill + " but are NOT identical and not the same as the correct answer given."),
-		"format":{"type": "object", "properties": {"answers": {"type": "array", "items": {"type":"string"}}}, "required":"answers"},
+		"prompt": str("You are a tutor making comprehension tests for English learning students. The question given is: " + response_data["question"] + " and the corresponding answer is " + response_data["answer"] + ". Generate 3 other answers that are related to " + skill + " but are NOT identical and not the same as the correct answer given. Omit articles like 'a' or 'the' in these answers."),
+		"format":{"type": "object", "properties": {"answers": {"type": "array", "items": {"type":"string"}}}, "required": ["answers"]},
 		"think": false, 
 		"stream": false,  
 		"options": {"num_predict": 100, "num_ctx": 1024}, 
@@ -136,6 +136,8 @@ func _http_second_request_completed(result, response_code, headers, body):
 		return
 		
 	var incorrect_response_data = JSON.parse_string(response["response"])
+	
+	print(incorrect_response_data)
 	
 	draw_incorrect_buttons(incorrect_response_data)
 
