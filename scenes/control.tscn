@@ -2,14 +2,18 @@
 
 [ext_resource type="Script" uid="uid://dsbfeiye7eegt" path="res://scripts/prototype.gd" id="1_5p55f"]
 
-[node name="prototype" type="Control" unique_id=622129783]
+[node name="prototype" type="Control" unique_id=622129783 node_paths=PackedStringArray("label")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+localize_numeral_system = false
 script = ExtResource("1_5p55f")
+label = NodePath("VBoxContainer/Label")
+
+[node name="HTTPRequest" type="HTTPRequest" parent="." unique_id=622081170]
 
 [node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=870166887]
 layout_mode = 1
