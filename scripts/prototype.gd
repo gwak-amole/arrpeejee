@@ -12,27 +12,27 @@ var init = 0.2
 var transit = 0.15
 var guess = 0.1
 var slip = 0.2
-var knowledge = 0;
-var prob_next_right = 0;
 var url = "http://localhost:11434/api/generate"
 var header = ["Content-Type: application/json"]
+var response_data
+var skill: String
 
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
 	rng.randomize()
-	knowledge = init
+	new_skill_testing()
 	
 # Called every frame. 'delta' is the elapsed time since the previous frame.
 func _process(delta: float) -> void:
 	pass
 	
-func _generate_new_dialogue(probability_next_right: float) -> void:
-	print(probability_next_right)
+func _generate_new_dialogue(skill: String, probability_next_right: float) -> void:
 	var http_request = HTTPRequest.new()
 	add_child(http_request)
+	print("Http part recognizes that the skill being tested is " + skill)
 	http_request.request_completed.connect(self._http_request_completed)
 	var data_to_send = {"model": "qwen3:4b-instruct",
-						"prompt": str("You are an English tutor. You must choose one of these skills: [fundamental_vocab, directions, food, daily_activities, time_numbers, places_objects, present_tense, past_tense, future_expressions, first_person, second_person, third_person, questions, negation, asking_for_help, following_instructions] Based off of this Bayesian probability of the student getting the next question correct:" + str(probability_next_right) + " generate an English question that tests a skill from that list, and its difficulty should correspond to this Bayesian likelihood. The higher the likelihood the more difficult the question should be, and vice versa. Make sure the question gets meaningfully easier if it's lower, like under 30%. Just one line for this question. And right next to it write an appropriate answer."),
+						"prompt": str("You are an English tutor. This is the skill you must test: " + skill + ". Based off of this Bayesian probability of the student getting the next question correct:" + str(PlayerStats.stats[skill]) + " generate an English question that tests a skill from that list, and its difficulty should correspond to this Bayesian likelihood. The higher the likelihood the more difficult the question should be, and vice versa. Make sure the question gets meaningfully easier if it's lower, like under 30%. Just one line for this question. And right next to it write an appropriate answer."),
 						"format":{"type": "object", "properties": {"question": {"type": "string"}, "answer": {"type":"string"}, "skill_tested":{"type":"string"}}, "required":["question","answer", "skill_tested"]},
 						"think": false, 
 						"stream": false,  
@@ -53,7 +53,15 @@ func _http_request_completed(result, response_code, headers, body):
 	print(response["response"])
 	
 	# making ai generated json a readable object
-	var response_data = JSON.parse_string(response["response"])
+	response_data = JSON.parse_string(response["response"])
+	
+	# semantic validation of skill_tested property
+	var generated_skill_valid = false
+	for i in PlayerStats.stats_list:
+		if i == response_data["skill_tested"]:
+			generated_skill_valid = true
+	if !generated_skill_valid:
+		return
 	
 	# change the label to be new question
 	label.text = str(response_data["question"])
@@ -69,6 +77,9 @@ func _http_request_completed(result, response_code, headers, body):
 	print("Loading: ", response["load_duration"] / 1e9, " seconds")
 	print("Generation: ", response["eval_duration"] / 1e9, " seconds")
 	print("Tokens generated: ", response["eval_count"])
+	
+	# print player stats
+	print(PlayerStats.stats)
 
 func _on_button_1_pressed() -> void:
 	if correct == 1:
@@ -95,20 +106,35 @@ func _on_button_4_pressed() -> void:
 		incorrect() # Replace with function body.
 
 func _correct() -> void:
-	var prob_know = ((knowledge*(1-slip))/((knowledge*(1-slip) + (1-knowledge)*(guess))))
-	print("Previous knowledge: ", knowledge)
-	knowledge = prob_know + (1-prob_know) * transit
-	print("Current knowledge: ", knowledge)
+	var prob_know = ((PlayerStats.stats_knowledge[skill]*(1-slip))/((PlayerStats.stats_knowledge[skill]*(1-slip) + (1-PlayerStats.stats_knowledge[skill])*(guess))))
+	print("Previous knowledge: ", str(skill) + " is " + str(PlayerStats.stats_knowledge[skill]))
+	PlayerStats.stats_knowledge[skill] = prob_know + (1-prob_know) * transit
+	print("Current knowledge: ", str(skill) + " is " + str(PlayerStats.stats_knowledge[skill]))
 	calc_next_right()
 	
 func incorrect() -> void:
-	var prob_know = ((knowledge*(slip))/((knowledge*(slip) + (1-knowledge)*(1-guess))))
-	print("Previous knowledge: ", knowledge)
-	knowledge = prob_know + (1-prob_know) * transit
-	print("Current knowledge: ", knowledge)
+	var prob_know = ((PlayerStats.stats_knowledge[skill]*(slip))/((PlayerStats.stats_knowledge[skill]*(slip) + (1-PlayerStats.stats_knowledge[skill])*(1-guess))))
+	print("Previous knowledge: ", str(skill) + " is " + str(PlayerStats.stats_knowledge[skill]))
+	PlayerStats.stats_knowledge[skill] = prob_know + (1-prob_know) * transit
+	print("Current knowledge: ", str(skill) + " is " + str(PlayerStats.stats_knowledge[skill]))
 	calc_next_right()
 
 func calc_next_right() -> void:
-	prob_next_right = (knowledge * (1-slip)) + (1-knowledge) * guess
+	var prob_next_right = (PlayerStats.stats_knowledge[skill] * (1-slip)) + (1-PlayerStats.stats_knowledge[skill]) * guess
+	PlayerStats.stats[skill] = prob_next_right
 	print("Probability next is right: ", prob_next_right)
-	_generate_new_dialogue(prob_next_right)
+	new_skill_testing()
+	
+func new_skill_testing() -> void:
+	# generate new dialogue based on random skill (in json pipeline later) and player's proficiency in it
+	skill = PlayerStats.stats_list.pick_random()
+	print("This is the skill being tested: " + skill)
+	_generate_new_dialogue(skill, PlayerStats.stats[skill])
+
+func disable_buttons(): 
+	for button in ButtonContainer.get_children():
+		button.PROCESS_MODE_DISABLED
+
+func enable_buttons():
+	for button in ButtonContainer.get_children():
+		button.PROCESS_MODE_PAUSABLE
